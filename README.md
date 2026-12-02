@@ -1,8 +1,6 @@
-# telegram_group_rag_
+# telegram_group_rag
 
-Multi-group Telegram RAG (Retrieval-Augmented Generation) bot built with **Telegraf**, **Meilisearch** hybrid search, and **OpenAI**.
-
-Import exported Telegram Desktop chat backups (`result.json`) into Meilisearch with thread-aware chunking, automatically index live messages from one or more Telegram groups, isolate retrieval per group, and answer user questions in the same language they ask.
+Turn any Telegram group's chat history into an AI RAG Q&A bot (**Node.js**, **Meilisearch**, **OpenAI**). Import exported Telegram Desktop JSON backups (`result.json`), index new messages live, keep multiple groups separate, and answer users in their own language.
 
 ## Features
 
