@@ -4,12 +4,30 @@ import { EMBEDDER_NAME, INDEX_NAME } from './config.js';
 let clientInstance = null;
 
 /**
+ * Normalize MEILI_HOST so public hosts without a scheme default to https://
+ * (avoiding HTTP->HTTPS redirects that strip Authorization headers), while
+ * local and Railway private-internal hosts default to http://.
+ */
+export function normalizeMeiliHost(rawHost) {
+  const trimmed = String(rawHost || '').trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return 'http://localhost:8090';
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const isLocalOrInternal =
+    /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[^/]+\.railway\.internal)(:\d+)?$/i.test(trimmed);
+  return `${isLocalOrInternal ? 'http' : 'https'}://${trimmed}`;
+}
+
+/**
  * Return the singleton Meilisearch client configured from environment variables.
  */
 export function getMeiliClient() {
   if (!clientInstance) {
     clientInstance = new Meilisearch({
-      host: process.env.MEILI_HOST || 'http://localhost:8090',
+      host: normalizeMeiliHost(process.env.MEILI_HOST),
       apiKey: process.env.MEILI_KEY || undefined,
     });
   }
@@ -41,6 +59,22 @@ function sameStringList(actual, expected) {
   const a = [...(actual ?? [])].sort();
   const b = [...(expected ?? [])].sort();
   return a.length === b.length && a.every((val, idx) => val === b[idx]);
+}
+
+async function ensureVectorStoreEnabled(client) {
+  try {
+    const features = await client.getExperimentalFeatures();
+    if (
+      features &&
+      Object.prototype.hasOwnProperty.call(features, 'vectorStore') &&
+      !features.vectorStore
+    ) {
+      await client.updateExperimentalFeatures({ vectorStore: true });
+      console.log('[meili] Enabled experimental vectorStore feature.');
+    }
+  } catch (err) {
+    console.warn(`[meili] Could not verify experimental vectorStore feature: ${err.message}`);
+  }
 }
 
 /**
@@ -102,13 +136,13 @@ export async function ensureIndexConfigured({ force = false, syncApiKey = false 
   };
 
   if (hasOpenAiKey) {
+    await ensureVectorStoreEnabled(client);
     nextSettings.embedders = {
       [EMBEDDER_NAME]: {
         source: 'openAi',
         model: embeddingModel,
         apiKey: process.env.OPENAI_API_KEY.trim(),
         documentTemplate,
-        documentTemplateMaxBytes: 4000,
       },
     };
   } else {

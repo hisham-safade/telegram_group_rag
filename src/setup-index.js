@@ -11,5 +11,5 @@ async function main() {
 
 main().catch((err) => {
   console.error('Failed to configure Meilisearch index:', err);
-  process.exit(1);
+  process.exitCode = 1;
 });

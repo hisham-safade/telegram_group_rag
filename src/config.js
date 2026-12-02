@@ -1,6 +1,9 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
+
+dns.setDefaultResultOrder('ipv4first');
 
 const PLACEHOLDER_RE = /^(paste_your_|your_.*_here$|changeme$|replace_me$)/i;
 const VALID_GROUP_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,48}$/;
