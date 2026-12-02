@@ -1,0 +1,25 @@
+{
+  "name": "telegram-rag",
+  "version": "1.0.0",
+  "description": "",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "setup": "node src/setup-index.js",
+    "import": "node import-backup.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "meilisearch": "^0.63.0",
+    "openai": "^7.66.0",
+    "telegraf": "^4.16.3"
+  }
+}
