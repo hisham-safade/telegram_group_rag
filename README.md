@@ -74,7 +74,7 @@ In mapped groups, the bot answers when **@mentioned**, **replied to**, or called
 1. Create a Railway project with a **Meilisearch** service (`getmeili/meilisearch:v1.59.0`, persistent volume mounted at `/meili_data`, and `MEILI_MASTER_KEY`).
 2. Add a second service from this GitHub repository (uses `railway.json` and `npm start`).
 3. Set `TELEGRAM_BOT_TOKEN`, `OPENAI_API_KEY`, `MEILI_HOST` (e.g. `http://meilisearch.railway.internal:7700`), `MEILI_KEY`, and your `GROUP_<KEY>_CHAT_ID` / `TELEGRAM_GROUPS` variables in Railway.
-4. Import your `result.json` backup(s) into Railway's Meilisearch instance, and stop any local `npm start` process so only one instance polls Telegram.
+4. Import your `result.json` backup(s) into Railway's Meilisearch instance (pass `--binary-quantized` and set `MEILI_BINARY_QUANTIZED=true` if using a 500 MB volume), and stop any local `npm start` process so only one instance polls Telegram.
 
 ## Testing
 

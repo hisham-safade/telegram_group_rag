@@ -6,15 +6,17 @@ import { buildChunksFromExport, estimateEmbeddingCost } from './src/telegram-par
 
 function printUsage() {
   console.log(`Usage:
-  npm run import -- --group <group_key> --file <path/to/result.json> [--label "Group Name"] [--dry-run] [--batch-size 250]
+  npm run import -- --group <group_key> --file <path/to/result.json> [--label "Group Name"] [--dry-run] [--binary-quantized] [--batch-size 250] [--start-batch 1]
 
 Options:
-  --group        Target group key slug (e.g. "general", "support", "community")
-  --file         Path to Telegram Desktop JSON export (result.json)
-  --label        Optional display label for the group
-  --dry-run      Parse and preview chunks without uploading to Meilisearch
-  --batch-size   Number of chunks per upload batch (default: 250)
-  --help         Show this help message`);
+  --group             Target group key slug (e.g. "general", "support", "community")
+  --file              Path to Telegram Desktop JSON export (result.json)
+  --label             Optional display label for the group
+  --dry-run           Parse and preview chunks without uploading to Meilisearch
+  --binary-quantized  Enable 1-bit vector compression (ideal for 500 MB volumes)
+  --batch-size        Number of chunks per upload batch (default: 250)
+  --start-batch       1-based batch number to resume from (default: 1)
+  --help              Show this help message`);
 }
 
 function readFlagValue(argv, index, flagName) {
@@ -34,7 +36,9 @@ function parseArgs(argv) {
     file: null,
     label: null,
     dryRun: false,
+    binaryQuantized: undefined,
     batchSize: 250,
+    startBatch: 1,
     help: false,
   };
 
@@ -46,6 +50,10 @@ function parseArgs(argv) {
     }
     if (arg === '--dry-run') {
       opts.dryRun = true;
+      continue;
+    }
+    if (arg === '--binary-quantized') {
+      opts.binaryQuantized = true;
       continue;
     }
 
@@ -77,6 +85,13 @@ function parseArgs(argv) {
       continue;
     }
 
+    const startBatchFlag = readFlagValue(argv, i, '--start-batch');
+    if (startBatchFlag) {
+      opts.startBatch = Number(startBatchFlag.value);
+      i += startBatchFlag.advance;
+      continue;
+    }
+
     throw new Error(`Unknown or incomplete argument: ${arg}`);
   }
 
@@ -97,6 +112,10 @@ async function main() {
 
   if (!Number.isInteger(opts.batchSize) || opts.batchSize < 1 || opts.batchSize > 1000) {
     throw new Error('--batch-size must be an integer between 1 and 1000.');
+  }
+
+  if (!Number.isInteger(opts.startBatch) || opts.startBatch < 1) {
+    throw new Error('--start-batch must be a positive integer.');
   }
 
   const group = getGroupConfig(opts.group, { label: opts.label });
@@ -132,13 +151,21 @@ async function main() {
     return;
   }
 
-  const { index, hybridEnabled } = await ensureIndexConfigured({ syncApiKey: true });
+  const { index, hybridEnabled, binaryQuantized } = await ensureIndexConfigured({
+    syncApiKey: true,
+    binaryQuantized: opts.binaryQuantized,
+  });
   console.log(
-    `Meilisearch ready (hybridEnabled=${hybridEnabled}, openAiKeySource=${getOpenAiKeySource()}). Uploading ${documents.length} chunks...`,
+    `Meilisearch ready (hybridEnabled=${hybridEnabled}, binaryQuantized=${binaryQuantized}, openAiKeySource=${getOpenAiKeySource()}). Uploading ${documents.length} chunks...`,
   );
 
   const totalBatches = Math.ceil(documents.length / opts.batchSize);
-  for (let i = 0; i < documents.length; i += opts.batchSize) {
+  const startIndex = (opts.startBatch - 1) * opts.batchSize;
+  if (opts.startBatch > 1) {
+    console.log(`Resuming from batch ${opts.startBatch}/${totalBatches}...`);
+  }
+
+  for (let i = startIndex; i < documents.length; i += opts.batchSize) {
     const batchNum = Math.floor(i / opts.batchSize) + 1;
     const batch = documents.slice(i, i + opts.batchSize);
     await waitForSucceededTask(

@@ -77,11 +77,60 @@ async function ensureVectorStoreEnabled(client) {
   }
 }
 
+function parseOptionalBoolean(rawVal) {
+  const norm = String(rawVal ?? '').trim().toLowerCase();
+  if (norm === 'true') return true;
+  if (norm === 'false') return false;
+  return null;
+}
+
+/**
+ * Build the Meilisearch OpenAI embedder configuration while preserving existing
+ * binaryQuantized / dimensions settings unless explicitly overridden.
+ */
+export function buildEmbedderConfig({
+  apiKey,
+  model = 'text-embedding-3-small',
+  documentTemplate = '{{doc.text}}',
+  currentEmbedder = null,
+  env = process.env,
+} = {}) {
+  const explicitBinary = parseOptionalBoolean(env.MEILI_BINARY_QUANTIZED);
+  const binaryQuantized =
+    explicitBinary !== null ? explicitBinary : Boolean(currentEmbedder?.binaryQuantized);
+
+  const rawDims = Number(env.MEILI_EMBEDDING_DIMENSIONS);
+  const dimensions =
+    Number.isInteger(rawDims) && rawDims > 0
+      ? rawDims
+      : Number.isInteger(currentEmbedder?.dimensions) && currentEmbedder.dimensions > 0
+        ? currentEmbedder.dimensions
+        : null;
+
+  const config = {
+    source: 'openAi',
+    model,
+    apiKey,
+    documentTemplate,
+  };
+  if (binaryQuantized) {
+    config.binaryQuantized = true;
+  }
+  if (dimensions) {
+    config.dimensions = dimensions;
+  }
+  return config;
+}
+
 /**
  * Ensure the Meilisearch index exists and has filtering, sorting, and 
  * OpenAI hybrid embedder configured.
  */
-export async function ensureIndexConfigured({ force = false, syncApiKey = false } = {}) {
+export async function ensureIndexConfigured({
+  force = false,
+  syncApiKey = false,
+  binaryQuantized,
+} = {}) {
   const client = getMeiliClient();
   const index = client.index(INDEX_NAME);
 
@@ -114,6 +163,21 @@ export async function ensureIndexConfigured({ force = false, syncApiKey = false 
   const hasOpenAiKey = Boolean(process.env.OPENAI_API_KEY?.trim());
   const currentEmbedder = currentSettings.embedders?.[EMBEDDER_NAME];
 
+  const effectiveEnv =
+    binaryQuantized !== undefined
+      ? { ...process.env, MEILI_BINARY_QUANTIZED: String(Boolean(binaryQuantized)) }
+      : process.env;
+
+  const nextEmbedder = hasOpenAiKey
+    ? buildEmbedderConfig({
+        apiKey: process.env.OPENAI_API_KEY.trim(),
+        model: embeddingModel,
+        documentTemplate,
+        currentEmbedder,
+        env: effectiveEnv,
+      })
+    : null;
+
   const needsUpdate =
     force ||
     !sameStringList(currentSettings.filterableAttributes, expectedFilterable) ||
@@ -122,11 +186,18 @@ export async function ensureIndexConfigured({ force = false, syncApiKey = false 
     (hasOpenAiKey &&
       (syncApiKey ||
         !currentEmbedder ||
-        currentEmbedder.model !== embeddingModel ||
-        currentEmbedder.documentTemplate !== documentTemplate));
+        currentEmbedder.model !== nextEmbedder.model ||
+        currentEmbedder.documentTemplate !== nextEmbedder.documentTemplate ||
+        Boolean(currentEmbedder.binaryQuantized) !== Boolean(nextEmbedder.binaryQuantized) ||
+        (currentEmbedder.dimensions ?? null) !== (nextEmbedder.dimensions ?? null)));
 
   if (!needsUpdate) {
-    return { index, updated: false, hybridEnabled: Boolean(currentEmbedder) };
+    return {
+      index,
+      updated: false,
+      hybridEnabled: Boolean(currentEmbedder),
+      binaryQuantized: Boolean(currentEmbedder?.binaryQuantized),
+    };
   }
 
   const nextSettings = {
@@ -138,12 +209,7 @@ export async function ensureIndexConfigured({ force = false, syncApiKey = false 
   if (hasOpenAiKey) {
     await ensureVectorStoreEnabled(client);
     nextSettings.embedders = {
-      [EMBEDDER_NAME]: {
-        source: 'openAi',
-        model: embeddingModel,
-        apiKey: process.env.OPENAI_API_KEY.trim(),
-        documentTemplate,
-      },
+      [EMBEDDER_NAME]: nextEmbedder,
     };
   } else {
     console.warn('[meili] OPENAI_API_KEY is not set; skipping OpenAI embedder setup (keyword search only).');
@@ -154,5 +220,10 @@ export async function ensureIndexConfigured({ force = false, syncApiKey = false 
     `Update settings for ${INDEX_NAME}`,
   );
 
-  return { index, updated: true, hybridEnabled: hasOpenAiKey };
+  return {
+    index,
+    updated: true,
+    hybridEnabled: hasOpenAiKey,
+    binaryQuantized: Boolean(nextEmbedder?.binaryQuantized),
+  };
 }
