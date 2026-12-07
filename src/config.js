@@ -100,6 +100,28 @@ export function humanizeGroupKey(key) {
 }
 
 /**
+ * Normalize a comma-separated string or array of domains into clean lowercase hostnames.
+ */
+export function parseAllowedDomains(rawDomains) {
+  const list = Array.isArray(rawDomains)
+    ? rawDomains
+    : String(rawDomains || '').split(',');
+
+  const cleaned = list
+    .map((entry) =>
+      String(entry || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, '')
+        .split('/')[0]
+        .replace(/^\.+|\.+$/g, ''),
+    )
+    .filter(Boolean);
+
+  return [...new Set(cleaned)];
+}
+
+/**
  * Load all configured Telegram groups from `TELEGRAM_GROUPS` JSON and `GROUP_<KEY>_CHAT_ID` env vars.
  */
 export function loadConfiguredGroups(env = process.env) {
@@ -123,10 +145,12 @@ export function loadConfiguredGroups(env = process.env) {
         ? String(item.chatId).trim() || null
         : null;
       const label = String(item.label || '').trim() || humanizeGroupKey(key);
+      const allowedDomains = parseAllowedDomains(item.allowedDomains);
       groupsByKey.set(key, {
         key,
         label,
         chatId,
+        allowedDomains,
         envVar: `GROUP_${key.toUpperCase()}_CHAT_ID`,
       });
     }
@@ -140,13 +164,16 @@ export function loadConfiguredGroups(env = process.env) {
     const key = normalizeGroupKey(rawSuffix.toLowerCase());
     const chatId = String(rawVal || '').trim() || null;
     const labelVar = `GROUP_${rawSuffix}_LABEL`;
+    const domainsVar = `GROUP_${rawSuffix}_ALLOWED_DOMAINS`;
     const explicitLabel = String(env[labelVar] || '').trim();
+    const explicitDomains = parseAllowedDomains(env[domainsVar]);
     const existing = groupsByKey.get(key);
 
     groupsByKey.set(key, {
       key,
       label: explicitLabel || existing?.label || humanizeGroupKey(key),
       chatId: chatId || existing?.chatId || null,
+      allowedDomains: explicitDomains.length ? explicitDomains : existing?.allowedDomains || [],
       envVar,
     });
   }
@@ -177,6 +204,7 @@ export function getGroupConfig(groupKey, { env = process.env, label } = {}) {
     key,
     label: explicitLabel || humanizeGroupKey(key),
     chatId: null,
+    allowedDomains: [],
     envVar: `GROUP_${key.toUpperCase()}_CHAT_ID`,
   };
 }

@@ -68,15 +68,23 @@ async function replyWithRagAnswer(ctx, groupKey, query, replyToMessageId) {
   await ctx.sendChatAction('typing');
 
   try {
-    const { answer, hitsCount, searchMode } = await answerQuestion({ groupKey, query: cleanQuery });
+    const { answer, hitsCount, searchMode, source } = await answerQuestion({
+      groupKey,
+      query: cleanQuery,
+    });
     console.log(
-      `[bot] Query (${groupKey}, chat=${ctx.chat.id}): "${cleanQuery.slice(0, 80)}" -> mode=${searchMode}, hits=${hitsCount}`,
+      `[bot] Query (${groupKey}, chat=${ctx.chat.id}): "${cleanQuery.slice(0, 80)}" -> source=${source}, mode=${searchMode}, hits=${hitsCount}`,
     );
-    const replyText = answer || 'I could not generate an answer right now.';
-    const extra = replyToMessageId
-      ? { reply_parameters: { message_id: replyToMessageId } }
-      : undefined;
-    await ctx.reply(replyText, extra);
+    const rawReply = answer || 'I could not generate an answer right now.';
+    const replyText = rawReply.length > 4000 ? `${rawReply.slice(0, 3997)}...` : rawReply;
+    const extra = {};
+    if (replyToMessageId) {
+      extra.reply_parameters = { message_id: replyToMessageId };
+    }
+    if (source === 'web' || source === 'web_cache') {
+      extra.link_preview_options = { is_disabled: true };
+    }
+    await ctx.reply(replyText, Object.keys(extra).length ? extra : undefined);
   } catch (error) {
     console.error('[bot] Error handling query:', error);
     const extra = replyToMessageId

@@ -8,6 +8,7 @@ import {
   loadConfiguredGroups,
   loadEnv,
   normalizeGroupKey,
+  parseAllowedDomains,
   resolveGroupByChatId,
 } from '../src/config.js';
 
@@ -98,4 +99,29 @@ test('loadEnv honors USE_WINDOWS_OPENAI_KEY=true even when .env has a key', () =
       assert.equal(result.sources.OPENAI_API_KEY, 'windows_env');
     },
   );
+});
+
+test('parseAllowedDomains and GROUP_<KEY>_ALLOWED_DOMAINS normalize hostnames', () => {
+  assert.deepEqual(
+    parseAllowedDomains(' https://Docs.Example.org/guide , example.gov, docs.example.org '),
+    ['docs.example.org', 'example.gov'],
+  );
+
+  const fakeEnv = {
+    GROUP_DOCS_CHAT_ID: '-100111',
+    GROUP_DOCS_ALLOWED_DOMAINS: 'https://official.example.gov/, help.example.org',
+    TELEGRAM_GROUPS: JSON.stringify([
+      {
+        key: 'hub',
+        chatId: '-100222',
+        allowedDomains: ['hub.example.org'],
+      },
+    ]),
+  };
+
+  assert.deepEqual(getGroupConfig('docs', { env: fakeEnv }).allowedDomains, [
+    'official.example.gov',
+    'help.example.org',
+  ]);
+  assert.deepEqual(getGroupConfig('hub', { env: fakeEnv }).allowedDomains, ['hub.example.org']);
 });

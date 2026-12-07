@@ -7,6 +7,7 @@ Turn any Telegram group's chat history into an AI RAG Q&A bot (**Node.js**, **Me
 - **Multi-group isolation:** Connect 1 or many Telegram groups via `.env` (`GROUP_<KEY>_CHAT_ID` or `TELEGRAM_GROUPS`), with strict `groupKey` filtering so answers never leak across groups.
 - **Thread-aware Telegram backup importer:** Parses Telegram Desktop `result.json` exports, flattens rich text entities and polls, groups delayed reply chains with their parent topics, merges short consecutive messages into time-bounded chunks, and filters out low-signal chatter.
 - **Hybrid semantic + keyword RAG:** Uses Meilisearch + OpenAI `text-embedding-3-small` embeddings with candidate over-fetching and reranking (`rerankHits`) to prioritize Q&A threads and detailed answers over link-only fragments, falling back to keyword search if needed.
+- **Automatic web search fallback:** If the group archive has no answer, automatically searches the web via OpenAI `web_search` (preferring official sources, or restricted per group via `GROUP_<KEY>_ALLOWED_DOMAINS`), cites clean links, and caches briefly in memory without polluting Meilisearch.
 - **Same-language answers:** Uses `gpt-4o-mini` (configurable) to reply in the same language as the user's question, grounded strictly in retrieved group records.
 - **Dry-run cost estimator:** Preview parsed chunk counts, estimated embedding tokens, and estimated USD cost before uploading anything.
 - **Live group indexing:** Continuously indexes new substantive messages and reply threads from configured groups.
